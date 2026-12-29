@@ -8,14 +8,29 @@ import RichEditor from './rich-editor';
  * Konu sayfasının en altında sabit duran cevap kompozörü.
  * "Alıntıla" butonları window event'i ile metni buraya ekler.
  */
-export default function Composer({ topicId, locked }: { topicId: string; locked?: boolean }) {
+export default function Composer({ topicId, userId, locked }: { topicId: string; userId: string; locked?: boolean }) {
   const [text, setText] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
+  const key = 'play-reply:' + userId + ':' + topicId;
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    try { setText(sessionStorage.getItem(key) || ''); } catch {}
+    setLoaded(true);
+  }, [key]);
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      if (text) sessionStorage.setItem(key, text);
+      else sessionStorage.removeItem(key);
+    } catch {}
+  }, [key, loaded, text]);
+
   useEffect(() => {
     function onQuote(e: Event) {
       const { author, text: q } = (e as CustomEvent).detail as { author: string; text: string };
+      document.querySelector<HTMLTextAreaElement>('#yanit textarea')?.focus();
       setText((t) => `${t}[quote=${author}]\n${q}\n[/quote]\n\n`);
     }
     window.addEventListener('forum:quote', onQuote);
@@ -32,6 +47,7 @@ export default function Composer({ topicId, locked }: { topicId: string; locked?
     start(async () => {
       const res = await createPostAction(fd);
       if (res.ok) {
+        try { sessionStorage.removeItem(key); } catch {}
         setText('');
         window.location.reload();
       } else {
@@ -41,7 +57,7 @@ export default function Composer({ topicId, locked }: { topicId: string; locked?
   }
 
   return (
-    <div className="composer">
+    <div className="composer" id="yanit">
       <div className="composer-bar">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M12 20h9" />

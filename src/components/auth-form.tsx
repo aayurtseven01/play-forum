@@ -1,6 +1,6 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import Link from 'next/link';
 import { signIn, signUp } from '@/lib/actions';
 import type { ActionResult } from '@/lib/actions';
@@ -8,6 +8,7 @@ import type { ActionResult } from '@/lib/actions';
 const initial: ActionResult = { ok: true };
 
 export function SignInForm({ next, demo }: { next?: string; demo: boolean }) {
+  const [visible, setVisible] = useState(false);
   const [state, action, pending] = useActionState(
     (_: ActionResult, formData: FormData) =>
       signIn(String(formData.get('email')), String(formData.get('password')), next),
@@ -16,7 +17,7 @@ export function SignInForm({ next, demo }: { next?: string; demo: boolean }) {
 
   return (
     <div className="auth-wrap">
-      <h1 style={{ fontSize: 24, marginBottom: 4 }}>Giriş yap</h1>
+      <h1 style={{ fontSize: 24, marginBottom: 4 }}>Tekrar hoş geldin</h1>
       <p className="hint" style={{ marginBottom: 18 }}>
         Hesabın yok mu? <Link href="/kayit">Kayıt ol</Link>
       </p>
@@ -31,11 +32,16 @@ export function SignInForm({ next, demo }: { next?: string; demo: boolean }) {
         {state && !state.ok && <div className="error-box">{state.error}</div>}
         <label className="field">
           E-posta
-          <input type="email" name="email" required placeholder="sen@ornek.com" />
+          <input type="email" autoComplete="email" name="email" required placeholder="sen@ornek.com" />
         </label>
         <label className="field">
           Şifre
-          <input type="password" name="password" required placeholder="••••••••" />
+          <span className="password-field">
+            <input type={visible ? 'text' : 'password'} name="password" autoComplete="current-password" required placeholder="••••••••" />
+            <button type="button" aria-pressed={visible} onClick={() => setVisible(!visible)}>
+              {visible ? 'Gizle' : 'Göster'}
+            </button>
+          </span>
         </label>
         <button className="btn btn-primary btn-block" type="submit" disabled={pending}>
           {pending ? 'Giriş yapılıyor…' : 'Giriş Yap'}
@@ -58,7 +64,7 @@ export function SignUpForm({ demo }: { demo: boolean }) {
 
   return (
     <div className="auth-wrap">
-      <h1 style={{ fontSize: 24, marginBottom: 4 }}>Kayıt ol</h1>
+      <h1 style={{ fontSize: 24, marginBottom: 4 }}>Hesap oluştur</h1>
       <p className="hint" style={{ marginBottom: 18 }}>
         Zaten hesabın var mı? <Link href="/giris">Giriş yap</Link>
       </p>
@@ -79,20 +85,20 @@ export function SignUpForm({ demo }: { demo: boolean }) {
         )}
         <label className="field">
           Kullanıcı adı
-          <input name="username" required minLength={3} maxLength={24} placeholder="kullaniciadi" />
+          <input name="username" autoComplete="username" required minLength={3} maxLength={24} placeholder="kullaniciadi" />
           <div className="hint">Profil adresin /profil/kullaniciadi şeklinde olacak.</div>
         </label>
         <label className="field">
           E-posta
-          <input type="email" name="email" required placeholder="sen@ornek.com" />
+          <input type="email" autoComplete="email" name="email" required placeholder="sen@ornek.com" />
         </label>
         <label className="field">
           Şifre
-          <input type="password" name="password" required minLength={6} placeholder="En az 6 karakter" />
+          <input type="password" name="password" autoComplete="new-password" required minLength={6} placeholder="En az 6 karakter" />
         </label>
         <label className="field">
           Şifre (tekrar)
-          <input type="password" name="password2" required minLength={6} placeholder="Tekrar yaz" />
+          <input type="password" name="password2" autoComplete="new-password" required minLength={6} placeholder="Tekrar yaz" />
         </label>
         <button className="btn btn-primary btn-block" type="submit" disabled={pending}>
           {pending ? 'Oluşturuluyor…' : 'Hesap Oluştur'}

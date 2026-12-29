@@ -1,3 +1,4 @@
+import ThemeSwitch from './theme-switch';
 import Link from 'next/link';
 import UserAvatar from '@/components/avatar';
 import { getCurrentUser, isDemoEnv, unreadNotificationCount } from '@/lib/data';
@@ -56,15 +57,21 @@ export default async function SiteHeader() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/logo.png" alt="" />
             </span>
-            Play Forum
+            <span>Play Forum</span>
           </Link>
 
-          <form className="d-search" action="/ara" method="get">
+          {user && <nav className="main-nav" aria-label="Ana menü">
+            <Link href="/">Konular</Link>
+            <Link href="/kategoriler">Kategoriler</Link>
+            <Link href="/uyeler">Üyeler</Link>
+          </nav>}
+          {user && <form className="d-search" action="/ara" method="get">
             {SearchIcon}
             <input name="q" type="search" placeholder="Konu ara…" aria-label="Ara" />
-          </form>
+          </form>}
 
           <div className="d-actions">
+            <ThemeSwitch />
             {user ? (
               <>
                 <Link href="/bildirimler" className="icon-btn" title="Bildirimler" aria-label="Bildirimler">
@@ -101,7 +108,7 @@ export default async function SiteHeader() {
             ) : (
               <>
                 <Link href="/giris" className="btn btn-sm">
-                  Giriş
+                  Giriş yap
                 </Link>
                 <Link href="/kayit" className="btn btn-primary btn-sm">
                   Kayıt ol

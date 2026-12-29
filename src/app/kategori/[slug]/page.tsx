@@ -22,7 +22,7 @@ export default async function CategoryPage({
   searchParams
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ sort?: string }>;
+  searchParams: Promise<{ sort?: string; sayfa?: string }>;
 }) {
   const { slug } = await params;
   const sp = await searchParams;
@@ -30,16 +30,19 @@ export default async function CategoryPage({
   if (!cat) notFound();
 
   const active = (SORTS.find((s) => s.id === sp.sort)?.id ?? 'yeni') as TopicSort;
-  const topics = await listTopics({ categorySlug: slug, sort: active });
+  const page = Math.max(1, Math.min(100000, Math.floor(Number(sp.sayfa)) || 1));
+  const topics = await listTopics({ categorySlug: slug, sort: active, publicOnly: true, offset: (page - 1) * 20, limit: 21 });
+  const href = (n: number) => `/kategori/${slug}?sort=${active}&sayfa=${n}`;
 
   return (
     <>
-      <div className="card card-pad" style={{ marginTop: 20, display: 'flex', gap: 14, alignItems: 'center' }}>
+      <div className="card card-pad" style={{ marginBlock: 20, flexWrap: 'wrap', display: 'flex', gap: 14, alignItems: 'center' }}>
         <span className="cat-bar" style={{ background: cat.color ?? '#919191', width: 12, height: 34, borderRadius: 4 }} />
         <div>
-          <div style={{ fontSize: 20, fontWeight: 700 }}>{cat.name}</div>
+          <h1 style={{ fontSize: 22, margin: 0 }}>{cat.name}</h1>
           <div style={{ color: 'var(--muted)', fontSize: 13.5 }}>{cat.description}</div>
         </div>
+        <Link className="btn btn-primary btn-sm" style={{marginLeft:'auto'}} href={'/yeni-konu?kategori=' + encodeURIComponent(slug)}>＋ Yeni konu</Link>
       </div>
 
       <nav className="nav-pills">
@@ -54,7 +57,12 @@ export default async function CategoryPage({
         ))}
       </nav>
 
-      <TopicList topics={topics} />
+      <TopicList topics={topics.slice(0,20)} />
+      {(page > 1 || topics.length > 20) && <nav className="pager">
+        {page > 1 && <Link href={href(page - 1)}>← Önceki</Link>}
+        Sayfa {page}
+        {topics.length > 20 && <Link href={href(page + 1)}>Sonraki →</Link>}
+      </nav>}
     </>
   );
 }

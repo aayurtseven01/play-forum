@@ -44,7 +44,7 @@ export default async function NotificationsPage() {
           {items.map((n) => (
             <Link
               key={n.id}
-              href={n.topic_id ? `/konu/${n.topic_id}` : '/'}
+              href={n.topic_id ? `/konu/${n.topic_id}${n.post_id ? '#post-' + n.post_id : ''}` : '/'}
               className={`notif-row ${n.read ? '' : 'unread'}`}
             >
               <span className="icon">{ICONS[n.type] ?? '🔔'}</span>

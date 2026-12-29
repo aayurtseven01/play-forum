@@ -1,3 +1,4 @@
+import { SaveTopic } from '@/components/bookmarks';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import LikeButton from '@/components/like-button';
@@ -75,6 +76,7 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
 
       <div className="topic-head">
         <div className="topic-meta" style={{ marginBottom: 8 }}>
+          <Link href="/">Konular</Link> /
           {topic.category && (
             <Link href={`/kategori/${topic.category.slug}`}>
               <span className="badge-cat" style={{ color: topic.category.color ?? '#919191' }}>
@@ -93,6 +95,8 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
           <span>{topic.reply_count ?? topic.posts.length} cevap</span>
           <span>·</span>
           <span>{timeAgo(topic.created_at)} başladı</span>
+          {user && !topic.is_private && <SaveTopic userId={user.id} topic={{id:topic.id,title:topic.title}} />}
+          {user && !topic.is_locked && <a className="btn btn-sm btn-primary" href="#yanit">Yanıtla</a>}
         </div>
         {canEditTopic && (
           <div style={{ marginTop: 12 }}>
@@ -157,7 +161,7 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
         </article>
 
         {topic.posts.map((p) => (
-          <article className="post" key={p.id}>
+          <article className="post" key={p.id} id={`post-${p.id}`}>
             <AuthorCard
               profile={p.author}
               aid={p.author_id}
@@ -188,7 +192,7 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
                   disabled={!user}
                 />
                 {user && <QuoteButton author={displayName(p.author)} text={p.content} />}
-                <ShareButton url={`${siteUrl}?u=${p.id.slice(0, 8)}`} />
+                <ShareButton url={`${siteUrl}#post-${p.id}`} />
                 {user && (user.is_admin || user.id === p.author_id) && (
                   <EditPostButton postId={p.id} initial={p.content} />
                 )}
@@ -206,7 +210,7 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
         topic.is_locked ? (
           <div className="card empty">Bu konu kilitlenmiş, yeni cevap yazılamaz.</div>
         ) : (
-          <Composer topicId={topic.id} />
+          <Composer key={topic.id} topicId={topic.id} userId={user.id} />
         )
       ) : (
         <div className="card empty">

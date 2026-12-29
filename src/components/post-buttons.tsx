@@ -35,7 +35,8 @@ export function ShareButton({ url }: { url: string }) {
         try {
           await navigator.clipboard.writeText(url);
         } catch {
-          // pano izni yoksa sessiz geç
+          window.prompt('Bağlantıyı kopyala', url);
+          return;
         }
         setDone(true);
         setTimeout(() => setDone(false), 1500);

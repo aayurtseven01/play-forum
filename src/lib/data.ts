@@ -228,9 +228,13 @@ export async function listTopics(opts: {
   q?: string;
   authorId?: string;
   privateOnly?: boolean;
+  publicOnly?: boolean;
+  unanswered?: boolean;
+  offset?: number;
   limit?: number;
 } = {}): Promise<Topic[]> {
   const { categorySlug, sort = 'yeni', q, authorId, privateOnly = false, limit = 50 } = opts;
+  const offset = opts.offset ?? 0;
 
   if (isDemoEnv()) {
     const db = await readDB();
@@ -251,6 +255,8 @@ export async function listTopics(opts: {
       if (!privateOnly && me == null) rows = rows.filter((t) => !t.is_private);
     }
 
+    if (opts.publicOnly) rows = rows.filter(t => !t.is_private);
+    if (opts.unanswered) rows = rows.filter(t => !t.reply_count);
     if (categorySlug) rows = rows.filter((t) => t.category?.slug === categorySlug);
     if (authorId) rows = rows.filter((t) => t.author_id === authorId);
     if (q) {
@@ -268,7 +274,7 @@ export async function listTopics(opts: {
       return b.created_at.localeCompare(a.created_at);
     });
 
-    return rows.slice(0, limit);
+    return rows.slice(offset, offset + limit);
   }
 
   const supabase = await getSupabase();
@@ -283,8 +289,9 @@ export async function listTopics(opts: {
       .eq('is_private', true)
       .or(`author_id.eq.${user.id},participants.cs.{${user.id}}`);
   } else {
-    query = query.or(visibleTopicFilter(user));
+    query = opts.publicOnly ? query.eq('is_private', false) : query.or(visibleTopicFilter(user));
   }
+  if (opts.unanswered) query = query.eq('reply_count', 0);
 
   if (categorySlug) {
     const { data: cat } = await supabase
@@ -296,14 +303,16 @@ export async function listTopics(opts: {
     query = query.eq('category_id', cat.id);
   }
   if (authorId) query = query.eq('author_id', authorId);
-  if (q) query = query.or(`title.ilike.%${q}%,content.ilike.%${q}%`);
+  const term = q?.replace(/[\\%_]/g, '\\$&').replace(/"/g, '\\"');
+  const search = `title.ilike."%${term}%",content.ilike."%${term}%"`;
+  if (q) query = query.or(search);
 
   query = query.order('is_pinned', { ascending: false });
   if (sort === 'aktif') query = query.order('updated_at', { ascending: false });
   else if (sort === 'populer') query = query.order('reply_count', { ascending: false });
   else query = query.order('created_at', { ascending: false });
 
-  let { data, error } = await query.limit(limit);
+  let { data, error } = await query.order('id').range(offset, offset + limit - 1);
 
   // migration_002 henüz çalıştırılmadıysa gizlilik sütunları yoktur;
   // filtreyi düşürüp tekrar dene (eski davranış).
@@ -319,12 +328,13 @@ export async function listTopics(opts: {
       fallback = fallback.eq('category_id', cat.id);
     }
     if (authorId) fallback = fallback.eq('author_id', authorId);
-    if (q) fallback = fallback.or(`title.ilike.%${q}%,content.ilike.%${q}%`);
+    if (opts.unanswered) fallback = fallback.eq('reply_count', 0);
+    if (q) fallback = fallback.or(search);
     fallback = fallback.order('is_pinned', { ascending: false });
     if (sort === 'aktif') fallback = fallback.order('updated_at', { ascending: false });
     else if (sort === 'populer') fallback = fallback.order('reply_count', { ascending: false });
     else fallback = fallback.order('created_at', { ascending: false });
-    const r = await fallback.limit(limit);
+    const r = await fallback.order('id').range(offset, offset + limit - 1);
     // eski şemada is_private/participants yok; normalizeTopic boşları doldurur
     data = (r.data ?? null) as typeof data;
     error = r.error;
@@ -1255,27 +1265,6 @@ export async function markSolution(
 }
 
 /** Ana sayfa alt bandı: çevrimiçi + toplam istatistikler */
-export async function onlineStats() {
-  if (isDemoEnv()) {
-    const db = await readDB();
-    const views = db.topics.reduce((s, t) => s + t.views, 0);
-    return { online: 1, members: db.profiles.length, views };
-  }
-  const supabase = await getSupabase();
-  if (!supabase) return { online: 0, members: 0, views: 0 };
-
-  const [on, mem, vw] = await Promise.all([
-    supabase
-      .from('profiles')
-      .select('id', { count: 'exact', head: true })
-      .gt('last_seen', new Date(Date.now() - 15 * 60 * 1000).toISOString()),
-    supabase.from('profiles').select('id', { count: 'exact', head: true }),
-    supabase.from('topics').select('views').limit(1000)
-  ]);
-
-  const views = ((vw.data ?? []) as { views: number }[]).reduce((s, t) => s + (t.views ?? 0), 0);
-  return { online: on.count ?? 0, members: mem.count ?? 0, views };
-}
 
 /** Kullanıcının son görülmesini tazele (istemciden 5 dk'da bir) */
 export async function touchPresence(): Promise<{ ok: boolean }> {
@@ -1361,24 +1350,37 @@ export async function deleteCategory(id: string): Promise<{ ok: boolean; error?:
 }
 
 export async function siteStats() {
-  const topics = await listTopics({ limit: 1000 });
-  const publicTopics = topics.filter((t) => !t.is_private);
-  const totalReplies = publicTopics.reduce((sum, t) => sum + (t.reply_count ?? 0), 0);
-
-  let members = 0;
+  const stats = { topics: 0, replies: 0, views: 0, members: 0, online: 0 };
+  function addTopic(t: { views: number | null; reply_count: number | null }) {
+    stats.topics++;
+    stats.views += t.views ?? 0;
+    stats.replies += t.reply_count ?? 0;
+  }
   if (isDemoEnv()) {
     const db = await readDB();
-    members = db.profiles.length;
-  } else {
-    const supabase = await getSupabase();
-    if (supabase) {
-      const { count } = await supabase
-        .from('profiles')
-        .select('id', { count: 'exact', head: true });
-      members = count ?? 0;
+    db.topics.filter(t => !t.is_private).forEach(addTopic);
+    return { ...stats, members: db.profiles.length, online: 1 };
+  }
+  const supabase = await getSupabase();
+  if (!supabase) return stats;
+  async function totals() {
+    if (!supabase) return;
+    for (;;) {
+      const { data, error } = await supabase.from('topics')
+        .select('reply_count,views').eq('is_private', false)
+        .order('id').range(stats.topics, stats.topics + 499);
+      if (error) { logErr('siteStats', error); return; }
+      data.forEach(addTopic);
+      if (data.length < 500) return;
     }
   }
-  return { topics: publicTopics.length, replies: totalReplies, members };
+  const [online, members] = await Promise.all([
+    supabase.from('profiles').select('id', { count: 'exact', head: true })
+      .gt('last_seen', new Date(Date.now() - 15 * 60 * 1000).toISOString()),
+    supabase.from('profiles').select('id', { count: 'exact', head: true }),
+    totals()
+  ]);
+  return { ...stats, online: online.count ?? 0, members: members.count ?? 0 };
 }
 
 export type LatestPost = {
@@ -1395,7 +1397,7 @@ export async function listLatestPosts(limit = 6): Promise<LatestPost[]> {
   if (isDemoEnv()) {
     const db = await readDB();
     return db.posts
-      .slice()
+      .filter(p => db.topics.some(t => t.id === p.topic_id && !t.is_private))
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .slice(0, limit)
       .map((p) => {
@@ -1416,10 +1418,11 @@ export async function listLatestPosts(limit = 6): Promise<LatestPost[]> {
   const { data, error } = await supabase
     .from('posts')
     .select(
-      'id, content, created_at, topic_id, author:profiles!posts_author_id_fkey ( id, username, display_name, avatar_url, is_admin, is_moderator, created_at ), topic:topics ( id, title, is_private )'
+      'id, content, created_at, topic_id, author:profiles!posts_author_id_fkey ( id, username, display_name, avatar_url, is_admin, is_moderator, created_at ), topic:topics!inner ( id, title, is_private )'
     )
     .order('created_at', { ascending: false })
-    .limit(limit * 3);
+    .eq('topic.is_private', false)
+    .limit(limit);
   if (error) {
     logErr('listLatestPosts', error);
     return [];
