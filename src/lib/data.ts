@@ -1109,7 +1109,7 @@ export async function adminListTopics(limit = 100): Promise<Topic[]> {
   if (isDemoEnv()) {
     const db = await readDB();
     return db.topics
-      .slice()
+      .filter(t=>!t.is_private)
       .sort((a, b) => b.created_at.localeCompare(a.created_at))
       .slice(0, limit)
       .map((t) => hydrateDemoTopic(db, t));
@@ -1119,6 +1119,7 @@ export async function adminListTopics(limit = 100): Promise<Topic[]> {
   const { data, error } = await supabase
     .from('topics')
     .select(TOPIC_SELECT)
+    .eq('is_private',false)
     .order('created_at', { ascending: false })
     .limit(limit);
   if (error) {
@@ -1136,8 +1137,9 @@ export async function adminListPosts(limit = 50) {
   const { data, error } = await supabase
     .from('posts')
     .select(
-      'id, content, created_at, topic_id, author:profiles!posts_author_id_fkey ( id, username, display_name, avatar_url, is_admin, is_moderator, created_at ), topic:topics ( id, title )'
+      'id, content, created_at, topic_id, author:profiles!posts_author_id_fkey ( id, username, display_name, avatar_url, is_admin, is_moderator, created_at ), topic:topics!inner ( id, title, is_private )'
     )
+    .eq('topic.is_private',false)
     .order('created_at', { ascending: false })
     .limit(limit);
   if (error) {
@@ -1348,9 +1350,9 @@ export async function deleteCategory(id: string): Promise<{ ok: boolean; error?:
     .from('topics')
     .select('id', { count: 'exact', head: true })
     .eq('category_id', id);
-  if ((count ?? 0) > 0)
+  if (count === null || count > 0)
     return { ok: false, error: 'Bu kategoride konular var, önce onları taşı/sil.' };
-  const { error } = await supabase.from('categories').delete().eq('id', id);
+  const { error } = await supabase.from('categories').delete().eq('id', id).select('id').single();
   if (error) return { ok: false, error: error.message };
   revalidatePath('/');
   return { ok: true };

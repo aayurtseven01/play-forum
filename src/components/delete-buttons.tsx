@@ -1,48 +1,57 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
-import { deletePostAction, deleteTopicAction } from '@/lib/actions';
+import { useRef, useState, useTransition } from 'react';
+import { deleteCategoryAction, deletePostAction, deleteTopicAction } from '@/lib/actions';
 
-export default function DeleteButtons({
-  topicId,
-  postId
-}: {
+type Props = {
   topicId?: string;
   postId?: string;
-}) {
+  categoryId?: string;
+  label?: string;
+  disabled?: boolean;
+  inPanel?: boolean;
+};
+
+export default function DeleteButtons({topicId,postId,categoryId,label,disabled,inPanel}:Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
   const [failed,setFailed] = useState(false);
   const router = useRouter();
-  const [pending, start] = useTransition();
+  const [pending,start] = useTransition();
+  const subject = categoryId ? 'Kategori' : postId ? 'Yanıt' : 'Konu ve tüm yanıtları';
 
-  function removeTopic() {
-    if (!topicId) return;
-    if (!confirm('Bu konu ve tüm cevapları silinsin mi?')) return;
+  function remove() {
     start(async () => {
-      if (!(await deleteTopicAction(topicId)).ok) { setFailed(true); return; }
-      router.push('/');
-      router.refresh();
+      try {
+        const fd = new FormData();
+        if (categoryId) fd.set('category_id',categoryId);
+        const result = categoryId ? await deleteCategoryAction(fd)
+          : !topicId ? {ok:false}
+          : postId ? await deletePostAction(postId,topicId)
+          : await deleteTopicAction(topicId);
+        if (!result.ok) { setFailed(true); return; }
+        dialog.current?.close();
+        if (!inPanel && !postId) router.replace('/');
+        else router.refresh();
+      } catch { setFailed(true); }
     });
   }
 
-  function removePost() {
-    if (!postId || !topicId) return;
-    if (!confirm('Bu cevap silinsin mi?')) return;
-    start(async () => {
-      if (!(await deletePostAction(postId, topicId)).ok) { setFailed(true); return; }
-      router.refresh();
-    });
-  }
-
-  return (
-    <>{failed && <span role="alert">Silme işlemi başarısız.</span>}
-    <button
-      type="button"
-      className="btn btn-sm btn-danger"
-      disabled={pending}
-      onClick={postId ? removePost : removeTopic}
-    >
-      Sil
-    </button></>
-  );
+  return <>
+    <button type="button" className="btn btn-sm btn-danger" disabled={disabled}
+      onClick={()=>{setFailed(false); dialog.current?.showModal();}}>Sil</button>
+    <dialog ref={dialog} aria-label={subject+' silinsin mi?'} className="delete-dialog"
+      onCancel={e=>{if(pending)e.preventDefault();}}>
+      <h3>{subject} silinsin mi?</h3>
+      {label && <p>{label}</p>}
+      <p>Bu işlem geri alınamaz.</p>
+      {failed && <p role="alert">Silinemedi. Sayfayı yenileyip tekrar dene.</p>}
+      <div style={{display:'flex',gap:10,justifyContent:'flex-end'}}>
+        <button type="button" className="btn" disabled={pending} onClick={()=>dialog.current?.close()}>Vazgeç</button>
+        <button type="button" className="btn btn-danger" disabled={pending} onClick={remove}>
+          {pending?'Siliniyor…':'Kalıcı olarak sil'}
+        </button>
+      </div>
+    </dialog>
+  </>;
 }

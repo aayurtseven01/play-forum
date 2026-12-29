@@ -1,11 +1,9 @@
+import DeleteButtons from '@/components/delete-buttons';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import UserAvatar from '@/components/avatar';
 import {
   createCategoryAction,
-  deleteCategoryAction,
-  deletePostAction,
-  deleteTopicAction,
   setAdminAction,
   setModeratorAction,
   setTopicFlagsAction
@@ -25,10 +23,6 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Yönetici Paneli' };
 
 /* Modül seviyesi sunucu eylemleri — form'larla kullanılır */
-async function wrapDelTopic(formData: FormData) {
-  'use server';
-  await deleteTopicAction(String(formData.get('id') ?? ''));
-}
 async function wrapPin(formData: FormData) {
   'use server';
   await setTopicFlagsAction(String(formData.get('id') ?? ''), {
@@ -52,17 +46,6 @@ async function wrapSetAdmin(formData: FormData) {
 async function wrapSetMod(formData: FormData) {
   'use server';
   await setModeratorAction(formData);
-}
-async function wrapDelPost(formData: FormData) {
-  'use server';
-  await deletePostAction(
-    String(formData.get('id') ?? ''),
-    String(formData.get('topic_id') ?? '')
-  );
-}
-async function wrapDelCat(formData: FormData) {
-  'use server';
-  await deleteCategoryAction(formData);
 }
 
 export default async function AdminPage() {
@@ -170,7 +153,7 @@ export default async function AdminPage() {
       </div>
 
       {/* KONULAR */}
-      <div className="side-title">Konular (gizliler dahil)</div>
+      <div className="side-title">Genel konular</div>
       <div className="widget" style={{ marginBottom: 26, overflowX: 'auto' }}>
         <table className="topic-list">
           <thead>
@@ -193,7 +176,6 @@ export default async function AdminPage() {
                 </td>
                 <td>
                   <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {t.is_private && <span className="pm-chip">Özel</span>}
                     {t.is_pinned && <span className="badge-pill">📌</span>}
                     {t.is_locked && <span className="badge-pill">🔒</span>}
                   </span>
@@ -214,12 +196,7 @@ export default async function AdminPage() {
                         🔒
                       </button>
                     </form>
-                    <form action={wrapDelTopic}>
-                      <input type="hidden" name="id" value={t.id} />
-                      <button className="btn btn-sm btn-danger" type="submit" title="Konuyu sil">
-                        Sil
-                      </button>
-                    </form>
+                    <DeleteButtons inPanel topicId={t.id} label={t.title} />
                   </span>
                 </td>
               </tr>
@@ -262,13 +239,7 @@ export default async function AdminPage() {
                   {timeAgo(p.created_at)}
                 </td>
                 <td className="num">
-                  <form action={wrapDelPost}>
-                    <input type="hidden" name="id" value={p.id} />
-                    <input type="hidden" name="topic_id" value={p.topic_id} />
-                    <button className="btn btn-sm btn-danger" type="submit">
-                      Sil
-                    </button>
-                  </form>
+                  <DeleteButtons inPanel topicId={p.topic_id} postId={p.id} label={p.content.slice(0,100)} />
                 </td>
               </tr>
             ))}
@@ -302,12 +273,7 @@ export default async function AdminPage() {
                   </td>
                   <td className="num">{c.topic_count ?? 0}</td>
                   <td className="num">
-                    <form action={wrapDelCat}>
-                      <input type="hidden" name="category_id" value={c.id} />
-                      <button className="btn btn-sm btn-danger" type="submit" disabled={(c.topic_count ?? 0) > 0}>
-                        Sil
-                      </button>
-                    </form>
+                    <DeleteButtons inPanel categoryId={c.id} label={c.name} disabled={(c.topic_count ?? 0) > 0} />
                   </td>
                 </tr>
               ))}
