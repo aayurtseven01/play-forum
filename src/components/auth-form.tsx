@@ -47,13 +47,13 @@ export function SignInForm({ next, demo }: { next?: string; demo: boolean }) {
 
 export function SignUpForm({ demo }: { demo: boolean }) {
   const [state, action, pending] = useActionState(
-    async (_: ActionResult, formData: FormData) => {
+    async (_: ActionResult | null, formData: FormData): Promise<ActionResult> => {
       const pw = String(formData.get('password'));
       const pw2 = String(formData.get('password2'));
       if (pw !== pw2) return { ok: false, error: 'Şifreler eşleşmiyor.' };
       return signUp(String(formData.get('email')), pw, String(formData.get('username')));
     },
-    initial
+    null
   );
 
   return (
@@ -80,7 +80,7 @@ export function SignUpForm({ demo }: { demo: boolean }) {
         <label className="field">
           Kullanıcı adı
           <input name="username" required minLength={3} maxLength={24} placeholder="kullaniciadi" />
-          <div className="hint">Profil adresin olacak: forum.com/profil/kullaniciadi</div>
+          <div className="hint">Profil adresin /profil/kullaniciadi şeklinde olacak.</div>
         </label>
         <label className="field">
           E-posta
