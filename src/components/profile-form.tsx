@@ -7,16 +7,18 @@ import { STOCK_AVATARS } from '@/lib/format';
 import type { Profile } from '@/lib/types';
 import UserAvatar from './avatar';
 
-const initial: ActionResult = { ok: true };
+const initial = null;
 const OK_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
 
 export default function ProfileForm({ profile }: { profile: Profile }) {
+  const [name,setName] = useState(profile.display_name ?? '');
+  const [bio,setBio] = useState(profile.bio ?? '');
   const [state, action, pending] = useActionState(
-    (_: ActionResult, formData: FormData) => updateProfileAction(formData),
+    (_: ActionResult | null, formData: FormData) => updateProfileAction(formData),
     initial
   );
   const [stockState, stockAction, stockPending] = useActionState(
-    (_: ActionResult, formData: FormData) => pickStockAvatarAction(formData),
+    (_: ActionResult | null, formData: FormData) => pickStockAvatarAction(formData),
     initial
   );
 
@@ -48,14 +50,14 @@ export default function ProfileForm({ profile }: { profile: Profile }) {
     });
   }
 
-  const lastError = !state.ok
+  const lastError = state && !state.ok
     ? state.error
-    : !stockState.ok
+    : stockState && !stockState.ok
       ? stockState.error
       : avatarMsg && !avatarMsg.ok
         ? avatarMsg.error
         : null;
-  const allOk = state.ok && stockState.ok && (!avatarMsg || avatarMsg.ok);
+  const allOk = !lastError && !pending && !avatarPending && !stockPending && (state?.ok || stockState?.ok || avatarMsg?.ok);
 
   return (
     <div className="card card-pad">
@@ -114,18 +116,18 @@ export default function ProfileForm({ profile }: { profile: Profile }) {
       <form action={action}>
         <label className="field">
           Görünen ad
-          <input name="display_name" defaultValue={profile.display_name ?? ''} maxLength={60} />
+          <input name="display_name" value={name} onChange={e=>setName(e.target.value)} maxLength={60} />
         </label>
 
         <label className="field">
           Hakkında
           <textarea
             name="bio"
-            defaultValue={profile.bio ?? ''}
+            value={bio} onChange={e=>setBio(e.target.value)}
             maxLength={300}
             style={{ minHeight: 100 }}
           />
-          <div className="hint">En fazla 300 karakter.</div>
+          <div className="hint">{bio.length} / 300 karakter</div>
         </label>
 
         <button className="btn btn-primary" type="submit" disabled={pending}>

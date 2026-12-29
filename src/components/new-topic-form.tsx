@@ -22,6 +22,10 @@ export default function NewTopicForm({
     (_: ActionResult, formData: FormData) => createTopicAction(formData),
     initial
   );
+  const [category,setCategory]=useState(defaultCategoryId ?? categories[0]?.id);
+  const [title,setTitle]=useState('');
+  const [question,setQuestion]=useState('');
+  const [multiple,setMultiple]=useState(false);
   const [content, setContent] = useState('');
   const [opts, setOpts] = useState<string[]>(['', '']);
 
@@ -31,7 +35,7 @@ export default function NewTopicForm({
 
       <label className="field">
         Kategori
-        <select name="category_id" defaultValue={defaultCategoryId ?? categories[0]?.id} required>
+        <select name="category_id" value={category} onChange={e=>setCategory(e.target.value)} required>
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
@@ -42,7 +46,7 @@ export default function NewTopicForm({
 
       <label className="field">
         Başlık
-        <input name="title" maxLength={180} placeholder="Kısa ve net bir başlık yaz" required />
+        <input name="title" value={title} onChange={e=>setTitle(e.target.value)} minLength={4} maxLength={180} placeholder="Kısa ve net bir başlık yaz" required />
         <div className="hint">Örn: “Next.js’te middleware ile giriş kontrolü nasıl yapılır?”</div>
       </label>
 
@@ -64,7 +68,7 @@ export default function NewTopicForm({
           <div className="hint">
             Anket açma yetkin var; tüm üyeler oy kullanabilir. Soruyu boş bırakırsan anket oluşmaz.
           </div>
-          <input name="poll_question" maxLength={180} placeholder="Anket sorusu… örn: Hangi özelliği önce test edelim?" />
+          <input name="poll_question" value={question} onChange={e=>setQuestion(e.target.value)} maxLength={180} placeholder="Anket sorusu… örn: Hangi özelliği önce test edelim?" />
           {opts.map((o, i) => (
             <div key={i} style={{ display: 'flex', gap: 8, marginTop: 8 }}>
               <input
@@ -91,7 +95,7 @@ export default function NewTopicForm({
               + Seçenek
             </button>
             <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
-              <input type="checkbox" name="poll_multiple" value="1" /> Birden fazla seçim yapılabilsin
+              <input type="checkbox" name="poll_multiple" checked={multiple} onChange={e=>setMultiple(e.target.checked)} value="1" /> Birden fazla seçim yapılabilsin
             </label>
           </div>
           <input type="hidden" name="poll_options" value={JSON.stringify(opts)} />

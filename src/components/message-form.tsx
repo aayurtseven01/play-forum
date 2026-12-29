@@ -11,6 +11,9 @@ export default function MessageForm({
   members: Profile[];
   preselect?: string;
 }) {
+  const [to,setTo]=useState(preselect ?? '');
+  const [title,setTitle]=useState('');
+  const [content,setContent]=useState('');
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -27,7 +30,7 @@ export default function MessageForm({
       {err && <div className="error-box">{err}</div>}
       <div className="field">
         <label>Alıcı</label>
-        <select name="to" defaultValue={preselect ?? ''} required>
+        <select name="to" value={to} onChange={e=>setTo(e.target.value)} required>
           <option value="" disabled>
             Kullanıcı seç…
           </option>
@@ -43,11 +46,11 @@ export default function MessageForm({
       </div>
       <div className="field">
         <label>Konu</label>
-        <input name="title" placeholder="Mesajın konusu" required minLength={2} maxLength={180} />
+        <input name="title" value={title} onChange={e=>setTitle(e.target.value)} placeholder="Mesajın konusu" required minLength={4} maxLength={180} />
       </div>
       <div className="field">
         <label>Mesaj</label>
-        <textarea name="content" rows={6} placeholder="Mesajını yaz…" required minLength={2} maxLength={10000} />
+        <textarea name="content" value={content} onChange={e=>setContent(e.target.value)} rows={6} placeholder="Mesajını yaz…" required minLength={10} maxLength={10000} />
       </div>
       <button className="btn btn-primary" disabled={pending}>
         {pending ? 'Gönderiliyor…' : '✉️ Mesajı Gönder'}

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { editPostAction, editTopicAction, markSolutionAction } from '@/lib/actions';
+import { setTopicFlagsAction, editPostAction, editTopicAction, markSolutionAction } from '@/lib/actions';
 import RichEditor from './rich-editor';
 
 const PencilIcon = (
@@ -124,19 +124,40 @@ export function MarkSolutionButton({ postId, isSolution }: { postId: string; isS
   const [pending, start] = useTransition();
   const router = useRouter();
 
+  const [error,setError] = useState(false);
   function toggle() {
+    setError(false);
     const fd = new FormData();
     fd.set('post_id', postId);
     fd.set('v', isSolution ? '0' : '1');
     start(async () => {
       const res = await markSolutionAction(fd);
       if (res.ok) router.refresh();
+      else setError(true);
     });
   }
 
   return (
+    <>{error && <span role="alert">Çözüm kaydedilemedi.</span>}
     <button type="button" className={`p-action ${isSolution ? 'on' : ''}`} onClick={toggle} disabled={pending} title="Çözüm olarak işaretle">
       ✓ {isSolution ? 'Çözümü Kaldır' : 'Çözüm'}
-    </button>
+    </button></>
   );
+}
+
+export function TopicFlags({id,pinned,locked}:{id:string;pinned:boolean;locked:boolean}) {
+  const [busy,start] = useTransition();
+  const [error,setError] = useState(false);
+  function apply(flags:{is_locked?:boolean;is_pinned?:boolean}) {
+    setError(false);
+    start(async()=>{
+      const res = await setTopicFlagsAction(id,flags);
+      setError(!res.ok);
+    });
+  }
+  return <>
+    <button className="btn btn-sm" disabled={busy} onClick={()=>apply({is_pinned:!pinned})}>{pinned?'📌 Sabitlemeyi Kaldır':'📌 Sabitle'}</button>
+    <button className="btn btn-sm" disabled={busy} onClick={()=>apply({is_locked:!locked})}>{locked?'🔒 Kilidi Aç':'🔒 Kilitle'}</button>
+    {error && <span role="alert">Konu durumu değiştirilemedi.</span>}
+  </>;
 }

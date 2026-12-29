@@ -568,7 +568,7 @@ export async function deleteTopic(id: string): Promise<{ ok: boolean; error?: st
   }
   const supabase = await getSupabase();
   if (!supabase) return { ok: false, error: 'Supabase bağlantısı yok.' };
-  const { error } = await supabase.from('topics').delete().eq('id', id);
+  const { error } = await supabase.from('topics').delete().eq('id', id).select('id').single();
   if (error) return { ok: false, error: error.message };
   revalidatePath('/');
   return { ok: true };
@@ -591,7 +591,9 @@ export async function setTopicFlags(
   if (!supabase) return { ok: false, error: 'Supabase bağlantısı yok.' };
   const user = await getCurrentUser();
   if (!user?.is_admin) return { ok: false, error: 'Yönetici yetkisi gerekli.' };
-  const { error } = await supabase.from('topics').update(flags).eq('id', id);
+  const { error } = await supabase.rpc('forum_flags', {
+    target: id, pinned: flags.is_pinned ?? null, locked: flags.is_locked ?? null
+  });
   if (error) return { ok: false, error: error.message };
   revalidatePath(`/konu/${id}`);
   return { ok: true };
@@ -613,8 +615,10 @@ export async function createPost(input: {
     const db = await readDB();
     const now = new Date().toISOString();
     const topic = db.topics.find((t) => t.id === input.topicId);
+    if (!topic || topic.is_locked) return { ok:false, error:'Konu bulunamadı veya kilitli.' };
+    const postId = randomUUID();
     db.posts.push({
-      id: randomUUID(),
+      id: postId,
       topic_id: input.topicId,
       author_id: user?.id ?? DEMO_USER_ID,
       content,
@@ -632,7 +636,7 @@ export async function createPost(input: {
           actor_id: user?.id ?? DEMO_USER_ID,
           type: 'reply',
           topic_id: topic.id,
-          post_id: null,
+          post_id: postId,
           read: false,
           created_at: now
         });
@@ -655,22 +659,23 @@ export async function createPost(input: {
 
   const { data: topic } = await supabase
     .from('topics')
-    .select('author_id, title')
+    .select('author_id, is_private, participants, is_locked')
     .eq('id', input.topicId)
     .maybeSingle();
 
-  const { error } = await supabase
-    .from('posts')
-    .insert({ topic_id: input.topicId, author_id: user.id, content });
-  if (error) return { ok: false, error: error.message };
+  if (!topic || topic.is_locked) return { ok: false, error: 'Konu bulunamadı veya kilitli.' };
+  const { data: created, error } = await supabase.from('posts')
+    .insert({ topic_id: input.topicId, author_id: user.id, content }).select('id').single();
+  if (error || !created) return { ok: false, error: 'Yanıt kaydedilemedi. Konuyu yenileyip tekrar dene.' };
 
-  if (topic && topic.author_id !== user.id) {
-    await supabase.from('notifications').insert({
-      user_id: topic.author_id,
-      actor_id: user.id,
-      type: 'reply',
-      topic_id: input.topicId
-    });
+  const recipients = new Set<string>([topic.author_id, ...(topic.is_private ? topic.participants : [])]);
+  recipients.delete(user.id);
+  if (recipients.size) {
+    const { error: notifyError } = await supabase.from('notifications').insert(
+      [...recipients].map(user_id => ({ user_id, actor_id: user.id, type: topic.is_private ? 'message' : 'reply',
+        topic_id: input.topicId, post_id: created.id }))
+    );
+    if (notifyError) logErr('replyNotifications', notifyError);
   }
 
   revalidatePath(`/konu/${input.topicId}`);
@@ -687,7 +692,8 @@ export async function deletePost(id: string, topicId: string): Promise<{ ok: boo
   }
   const supabase = await getSupabase();
   if (!supabase) return { ok: false };
-  await supabase.from('posts').delete().eq('id', id);
+  const { error } = await supabase.from('posts').delete().eq('id', id).eq('topic_id',topicId).select('id').single();
+  if (error) return {ok:false};
   revalidatePath(`/konu/${topicId}`);
   return { ok: true };
 }
@@ -1179,7 +1185,7 @@ export async function updatePost(
   const { error } = await supabase
     .from('posts')
     .update({ content: trimmed, updated_at: new Date().toISOString() })
-    .eq('id', postId);
+    .eq('id', postId).select('id').single();
   if (error) return { ok: false, error: error.message };
   revalidatePath('/');
   return { ok: true };
@@ -1220,7 +1226,7 @@ export async function updateTopic(
   const { error } = await supabase
     .from('topics')
     .update({ title, content, updated_at: new Date().toISOString() })
-    .eq('id', topicId);
+    .eq('id', topicId).select('id').single();
   if (error) return { ok: false, error: error.message };
   revalidatePath('/');
   return { ok: true };
@@ -1241,6 +1247,7 @@ export async function markSolution(
     const t = db.topics.find((x) => x.id === p.topic_id);
     if (!t || (t.author_id !== me.id && !me.is_admin && !me.is_moderator))
       return { ok: false, error: 'Yalnızca konu sahibi çözümü işaretleyebilir.' };
+    if (isSolution) db.posts.filter(x=>x.topic_id===p.topic_id).forEach(x=>{x.is_solution=false;});
     p.is_solution = isSolution;
     await writeDB(db);
     revalidatePath('/');
@@ -1258,7 +1265,7 @@ export async function markSolution(
   if (!post) return { ok: false, error: 'Mesaj bulunamadı.' };
   if (topicAuthor !== me.id && !me.is_admin && !me.is_moderator)
     return { ok: false, error: 'Yalnızca konu sahibi çözümü işaretleyebilir.' };
-  const { error } = await supabase.from('posts').update({ is_solution: isSolution }).eq('id', postId);
+  const { error } = await supabase.rpc('forum_solution', { target: postId, chosen: isSolution });
   if (error) return { ok: false, error: error.message };
   revalidatePath('/');
   return { ok: true };

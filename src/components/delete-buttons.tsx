@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import { deletePostAction, deleteTopicAction } from '@/lib/actions';
 
 export default function DeleteButtons({
@@ -11,6 +11,7 @@ export default function DeleteButtons({
   topicId?: string;
   postId?: string;
 }) {
+  const [failed,setFailed] = useState(false);
   const router = useRouter();
   const [pending, start] = useTransition();
 
@@ -18,7 +19,7 @@ export default function DeleteButtons({
     if (!topicId) return;
     if (!confirm('Bu konu ve tüm cevapları silinsin mi?')) return;
     start(async () => {
-      await deleteTopicAction(topicId);
+      if (!(await deleteTopicAction(topicId)).ok) { setFailed(true); return; }
       router.push('/');
       router.refresh();
     });
@@ -28,12 +29,13 @@ export default function DeleteButtons({
     if (!postId || !topicId) return;
     if (!confirm('Bu cevap silinsin mi?')) return;
     start(async () => {
-      await deletePostAction(postId, topicId);
+      if (!(await deletePostAction(postId, topicId)).ok) { setFailed(true); return; }
       router.refresh();
     });
   }
 
   return (
+    <>{failed && <span role="alert">Silme işlemi başarısız.</span>}
     <button
       type="button"
       className="btn btn-sm btn-danger"
@@ -41,6 +43,6 @@ export default function DeleteButtons({
       onClick={postId ? removePost : removeTopic}
     >
       Sil
-    </button>
+    </button></>
   );
 }

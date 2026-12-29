@@ -21,8 +21,7 @@ export default async function SettingsPage() {
       <div style={{ height: 18 }} />
       <PasswordForm />
       <p className="hint" style={{ marginTop: 16 }}>
-        Şifre ve e-posta değişiklikleri Supabase panelindeki <b>Authentication → Users</b> bölümünden
-        yapılır (veya uygulamanın “şifremi unuttum” akışıyla).
+        Şifreni değiştirdikten sonra sonraki girişinde yeni şifreni kullan.
       </p>
     </>
   );

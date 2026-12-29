@@ -11,7 +11,8 @@ import { EditPostButton, EditTopicButton, MarkSolutionButton } from '@/component
 import { renderContent } from '@/components/post-content';
 import DeleteButtons from '@/components/delete-buttons';
 import UserAvatar from '@/components/avatar';
-import { setTopicFlagsAction } from '@/lib/actions';
+import { TopicFlags } from '@/components/edit-buttons';
+import TopicVisit from '@/components/topic-visit';
 import {
   countPostsByAuthor,
   displayName,
@@ -19,7 +20,6 @@ import {
   getPollForTopic,
   getTopic,
   getCurrentUser,
-  incrementViews,
   timeAgo,
   trustInfo,
   likeCountsForAuthors
@@ -39,7 +39,7 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
   const topic = await getTopic(id);
   if (!topic) notFound();
 
-  const [user] = await Promise.all([getCurrentUser(), incrementViews(id)]);
+  const user = await getCurrentUser();
   const poll = await getPollForTopic(id);
 
   const reactions = await getReactionMap(user?.id ?? null, {
@@ -47,8 +47,9 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
     postIds: topic.posts.map((p) => p.id)
   });
 
-  const canModerate = Boolean(user && (user.is_admin || user.id === topic.author_id));
-  const canEditTopic = Boolean(user && (user.is_admin || user.id === topic.author_id));
+  const canModerate = Boolean(user?.is_admin && !topic.is_private);
+  const canEditTopic = user?.id === topic.author_id;
+  const solution = topic.posts.find(p=>p.is_solution);
   const siteUrl = `https://play-forum.vercel.app/konu/${topic.id}`;
 
   // güven seviyesi: yazarların toplam mesaj sayısına göre
@@ -58,21 +59,10 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
   const countOf = (aid: string) => counts[authorIds.indexOf(aid)] ?? 0;
   const trustOf = (aid: string) => trustInfo(countOf(aid));
 
-  const pinnedNow = topic.is_pinned;
-  const lockedNow = topic.is_locked;
-
-  async function togglePin() {
-    'use server';
-    await setTopicFlagsAction(id, { is_pinned: !pinnedNow });
-  }
-  async function toggleLock() {
-    'use server';
-    await setTopicFlagsAction(id, { is_locked: !lockedNow });
-  }
-
   return (
     <>
       <ProgressBar />
+      <TopicVisit id={id} />
 
       <div className="topic-head">
         <div className="topic-meta" style={{ marginBottom: 8 }}>
@@ -94,7 +84,8 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
           <span>·</span>
           <span>{topic.reply_count ?? topic.posts.length} cevap</span>
           <span>·</span>
-          <span>{timeAgo(topic.created_at)} başladı</span>
+          <span>{timeAgo(topic.created_at)}</span>
+          {solution && <a className="btn btn-sm" href={`#post-${solution.id}`}>✓ Çözüme git</a>}
           {user && !topic.is_private && <SaveTopic userId={user.id} topic={{id:topic.id,title:topic.title}} />}
           {user && !topic.is_locked && <a className="btn btn-sm btn-primary" href="#yanit">Yanıtla</a>}
         </div>
@@ -107,16 +98,7 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
 
       {canModerate && (
         <div className="admin-bar">
-          <form action={togglePin}>
-            <button className="btn btn-sm" type="submit">
-              {topic.is_pinned ? '📌 Sabitlemeyi Kaldır' : '📌 Sabitle'}
-            </button>
-          </form>
-          <form action={toggleLock}>
-            <button className="btn btn-sm" type="submit">
-              {topic.is_locked ? '🔒 Kilidi Aç' : '🔒 Kilitle'}
-            </button>
-          </form>
+          <TopicFlags id={id} pinned={topic.is_pinned} locked={topic.is_locked} />
           {user?.is_admin && <DeleteButtons topicId={topic.id} />}
         </div>
       )}
@@ -154,7 +136,7 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
                 initialLiked={reactions[topic.id]?.liked ?? false}
                 disabled={!user}
               />
-              {user && <QuoteButton author={displayName(topic.author)} text={topic.content} />}
+              {user && !topic.is_locked && <QuoteButton author={displayName(topic.author)} text={topic.content} />}
               <ShareButton url={siteUrl} />
             </div>
           </div>
@@ -191,12 +173,12 @@ export default async function TopicPage({ params }: { params: Promise<{ id: stri
                   initialLiked={reactions[p.id]?.liked ?? false}
                   disabled={!user}
                 />
-                {user && <QuoteButton author={displayName(p.author)} text={p.content} />}
+                {user && !topic.is_locked && <QuoteButton author={displayName(p.author)} text={p.content} />}
                 <ShareButton url={`${siteUrl}#post-${p.id}`} />
-                {user && (user.is_admin || user.id === p.author_id) && (
+                {user && user.id === p.author_id && (
                   <EditPostButton postId={p.id} initial={p.content} />
                 )}
-                {canEditTopic && <MarkSolutionButton postId={p.id} isSolution={Boolean(p.is_solution)} />}
+                {!topic.is_private && (canEditTopic || user?.is_admin || user?.is_moderator) && <MarkSolutionButton postId={p.id} isSolution={Boolean(p.is_solution)} />}
                 {user && (user.is_admin || user.id === p.author_id) && (
                   <DeleteButtons postId={p.id} topicId={topic.id} />
                 )}

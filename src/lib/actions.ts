@@ -52,29 +52,43 @@ export async function signOut(): Promise<void> {
 
 /* ---------------- Konular ---------------- */
 
+export async function visitTopicAction(id:string) {
+  if (await db.getCurrentUser() && await db.getTopic(id)) await db.incrementViews(id);
+}
+
 export async function createTopicAction(formData: FormData): Promise<ActionResult> {
   const categoryId = String(formData.get('category_id') ?? '');
   const title = String(formData.get('title') ?? '');
   const content = String(formData.get('content') ?? '');
 
-  const res = await db.createTopic({ categoryId, title, content });
-  if (!res.ok || !res.id) return { ok: false, error: res.error };
+
 
   // Anket (yalnızca admin/moderatör — createPoll ayrıca doğrular)
   const pollQuestion = String(formData.get('poll_question') ?? '').trim();
+  let opts: string[] = [];
   if (pollQuestion) {
-    let opts: string[] = [];
     try {
       opts = JSON.parse(String(formData.get('poll_options') ?? '[]')) as string[];
     } catch {
       opts = [];
     }
-    await db.createPoll({
+    if (!Array.isArray(opts) || opts.some(o=>typeof o!=='string')) return {ok:false,error:'Anket seçenekleri geçersiz.'};
+    opts = opts.map(o=>o.trim()).filter(Boolean);
+    if(pollQuestion.length<5 || opts.length<2 || new Set(opts.map(o=>o.toLocaleLowerCase('tr'))).size!==opts.length)
+      return {ok:false,error:'En az 5 karakterlik bir soru ve birbirinden farklı en az iki seçenek yaz.'};
+    const me=await db.getCurrentUser();
+    if (!me?.is_admin && !me?.is_moderator) return {ok:false,error:'Anket açma yetkin yok.'};
+  }
+  const res = await db.createTopic({ categoryId, title, content });
+  if (!res.ok || !res.id) return { ok: false, error: res.error };
+  if (pollQuestion) {
+    const poll = await db.createPoll({
       topicId: res.id,
       question: pollQuestion,
       options: opts,
       multiple: formData.get('poll_multiple') === '1'
     });
+    if(!poll.ok) return {ok:false,error:'Konu yayımlandı ancak anket eklenemedi. Tekrar göndermeden önce konularını kontrol et.'};
   }
 
   const path = `/konu/${res.id}`;
@@ -139,14 +153,16 @@ export async function setTopicFlagsAction(
 }
 
 export async function createMessageAction(formData: FormData): Promise<ActionResult> {
-  const to = String(formData.get('to') ?? '');
+  const to = String(formData.get('to') ?? '').trim();
+  const [recipient, sender] = await Promise.all([db.getProfileByUsername(to), db.getCurrentUser()]);
+  if (!sender || !recipient || recipient.id === sender.id) return {ok:false,error:'Geçerli bir alıcı seç.'};
   const title = String(formData.get('title') ?? '');
   const content = String(formData.get('content') ?? '');
   const res = await db.createTopic({
     title,
     content,
     isPrivate: true,
-    participantIds: [to]
+    participantIds: [recipient.id]
   });
   if (!res.ok || !res.id) return { ok: false, error: res.error };
   redirect(`/konu/${res.id}`);
